@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Warrior Cats RPG with Battles</title>
+<style>
+body { margin:0; padding:0; font-family:Arial,sans-serif; background-color:#e0e0e0; }
+#game-container { display:flex; flex-direction:column; align-items:center; margin-top:20px; }
+#gameCanvas { border:2px solid #333; background-color:#a2d149; }
+#ui { margin-top:10px; width:800px; }
+#stats { background-color:rgba(255,255,255,0.9); padding:10px; border-radius:8px; margin-bottom:5px; }
+#dialogue { background-color:rgba(255,255,255,0.8); padding:10px; border-radius:8px; height:140px; overflow-y:auto; }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div id="ui">
+    <div id="stats">
+      <p id="nameDisplay">Name: Your Cat</p>
+      <p id="ageDisplay">Age (moons): 0</p>
+      <p id="stageDisplay">Stage: Kit</p>
+      <p id="clanDisplay">Clan: Lighting-Clan</p>
+      <p id="healthDisplay">Health: 100</p>
+      <p id="energyDisplay">Energy: 100</p>
+      <p id="hungerDisplay">Hunger: 0</p>
+      <p id="strengthDisplay">Strength: 5</p>
+      <p id="speedDisplay">Speed: 5</p>
+      <p id="intelligenceDisplay">Intelligence: 5</p>
+      <p id="relationshipsDisplay">Relationships: Neutral</p>
+      <p id="kitsDisplay">Kits: 0</p>
+    </div>
+    <div id="dialogue"></div>
+  </div>
+</div>
+<script>
+// Game variables
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let clans = ['Lighting-Clan','Moss-Clan','Flower-Clan','Night-Clan'];
+
+let player = { name:'Your Cat', age:0, stage:'Kit', clan:'Lighting-Clan', health:100, energy:100, hunger:0, strength:5, speed:5, intelligence:5, relationships:50, kits:[], x:400, y:300 };
+let prey = {x:Math.random()*780+10, y:Math.random()*580+10, caught:false};
+let rivals = [];
+let unlockedClans = ['Lighting-Clan'];
+
+// Rival spawn
+function spawnRival(){ let r={x:Math.random()*780+10,y:Math.random()*580+10,clan:clans[Math.floor(Math.random()*clans.length)],strength:3+Math.random()*5,health:50+Math.random()*50}; rivals.push(r); }
+setInterval(()=>{ if(rivals.length<5) spawnRival(); },5000);
+
+// Input
+let keys = {};
+window.addEventListener('keydown', e=>{keys[e.key]=true;});
+window.addEventListener('keyup', e=>{keys[e.key]=false;});
+
+function gameLoop(){ update(); draw(); requestAnimationFrame(gameLoop); }
+
+function update(){
+  // Movement
+  if(keys['ArrowUp']) player.y-=player.speed;
+  if(keys['ArrowDown']) player.y+=player.speed;
+  if(keys['ArrowLeft']) player.x-=player.speed;
+  if(keys['ArrowRight']) player.x+=player.speed;
+  player.x=Math.max(0,Math.min(canvas.width,player.x));
+  player.y=Math.max(0,Math.min(canvas.height,player.y));
+
+  // Age & stage
+  player.age+=0.001;
+  if(player.age>=6&&player.stage==='Kit'){ player.stage='Apprentice'; showDialogue('You are now an Apprentice!'); }
+  if(player.age>=12&&player.stage==='Apprentice'){ player.stage='Warrior'; showDialogue('You are now a Warrior!'); }
+  if(player.age>=20&&player.stage==='Warrior'){ player.stage='Deputy'; showDialogue('You are now Deputy!'); }
+  if(player.age>=30&&player.stage==='Deputy'){ player.stage='Leader'; showDialogue('You are now Leader!'); }
+
+  // Hunting
+  if(!prey.caught){ let dx=player.x-prey.x; let dy=player.y-prey.y; if(Math.sqrt(dx*dx+dy*dy)<20){ prey.caught=true; player.hunger=Math.max(0,player.hunger-20); player.energy=Math.min(100,player.energy+20); showDialogue('You caught prey!'); setTimeout(()=>{prey.x=Math.random()*780+10; prey.y=Math.random()*580+10; prey.caught=false;},2000); } }
+
+  // Hunger & energy
+  player.hunger+=0.01; player.energy-=0.01; if(player.hunger>=100||player.energy<=0) player.health-=0.1;
+
+  // Social events
+  if(Math.random()<0.0005){ let change=(Math.random()*20-10); player.relationships=Math.max(0,Math.min(100,player.relationships+change)); showDialogue(change>0?'Friendly interaction!':'Rivalry or drama!'); }
+
+  // Mating & kits
+  if(player.stage==='Warrior' && Math.random()<0.0005){ let mateChoice=Math.random()<0.7?'loyal':'cheat'; if(mateChoice==='loyal'){ player.kits.push({age:0,stage:'Kit'}); showDialogue('You had a kit!'); } else{ showDialogue('You mated with another cat, causing drama!'); player.relationships-=10; } }
+
+  // Kits progression
+  player.kits.forEach(kit=>{ kit.age+=0.001; if(kit.age>=6&&kit.stage==='Kit') kit.stage='Apprentice'; if(kit.age>=12&&kit.stage==='Apprentice') kit.stage='Warrior'; });
+
+  // Unlock clans
+  if(player.age>10 && !unlockedClans.includes('Moss-Clan')) unlockedClans.push('Moss-Clan');
+  if(player.age>15 && !unlockedClans.includes('Flower-Clan')) unlockedClans.push('Flower-Clan');
+  if(player.age>20 && !unlockedClans.includes('Night-Clan')) unlockedClans.push('Night-Clan');
+
+  // Rival interactions
+  rivals.forEach(r=>{
+    let dx=r.x-player.x; let dy=r.y-player.y; let dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist<30){ battleRival(r); }
+    // Rival AI moves randomly or toward player
+    r.x += (Math.random()-0.5)*2 + (dx<0?1:-1)*0.5;
+    r.y += (Math.random()-0.5)*2 + (dy<0?1:-1)*0.5;
+    r.x=Math.max(0,Math.min(canvas.width,r.x)); r.y=Math.max(0,Math.min(canvas.height,r.y));
+  });
+
+  // Rebirth
+  if(player.health<=0){ showDialogue('You died, reborn into a new life!'); resetPlayer(); }
+
+  // Update UI
+  document.getElementById('ageDisplay').innerText=`Age (moons): ${Math.floor(player.age)}`;
+  document.getElementById('stageDisplay').innerText=`Stage: ${player.stage}`;
+  document.getElementById('healthDisplay').innerText=`Health: ${Math.floor(player.health)}`;
+  document.getElementById('energyDisplay').innerText=`Energy: ${Math.floor(player.energy)}`;
+  document.getElementById('hungerDisplay').innerText=`Hunger: ${Math.floor(player.hunger)}`;
+  document.getElementById('strengthDisplay').innerText=`Strength: ${player.strength}`;
+  document.getElementById('speedDisplay').innerText=`Speed: ${player.speed}`;
+  document.getElementById('intelligenceDisplay').innerText=`Intelligence: ${player.intelligence}`;
+  document.getElementById('relationshipsDisplay').innerText=`Relationships: ${Math.floor(player.relationships)}`;
+  document.getElementById('kitsDisplay').innerText=`Kits: ${player.kits.length}`;
+}
+
+function battleRival(r){
+  if(Math.random()<0.5){ // player wins
+    player.health-=Math.random()*5; r.health=0; showDialogue('You fought a rival and won!');
+  } else
